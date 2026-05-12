@@ -1,0 +1,27 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc(uid) {
+      return firestore.get(/databases/(default)/documents/users/$(uid)).data;
+    }
+
+    function isStudent(uid) {
+      return signedIn() && request.auth.uid == uid && userDoc(request.auth.uid).role == "student";
+    }
+
+    function isLinkedParent(studentUID) {
+      return signedIn() &&
+        userDoc(request.auth.uid).role == "parent" &&
+        userDoc(request.auth.uid).linkedChildUID == studentUID;
+    }
+
+    match /receipts/{studentUID}/{fileName} {
+      allow read: if isStudent(studentUID) || isLinkedParent(studentUID);
+      allow write: if isStudent(studentUID) || isLinkedParent(studentUID);
+    }
+  }
+}

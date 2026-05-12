@@ -1,0 +1,56 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data;
+    }
+
+    function isStudent(uid) {
+      return signedIn() && request.auth.uid == uid && userDoc(request.auth.uid).role == "student";
+    }
+
+    function isLinkedParent(studentUID) {
+      return signedIn() &&
+        userDoc(request.auth.uid).role == "parent" &&
+        userDoc(request.auth.uid).linkedChildUID == studentUID;
+    }
+
+    match /users/{uid} {
+      allow create: if signedIn() && request.auth.uid == uid;
+      allow read, update: if signedIn() && (request.auth.uid == uid || userDoc(request.auth.uid).linkedChildUID == uid);
+    }
+
+    match /budgets/{studentUID} {
+      allow read, write: if isStudent(studentUID) || isLinkedParent(studentUID);
+    }
+
+    match /limits/{studentUID} {
+      allow read: if isStudent(studentUID) || isLinkedParent(studentUID);
+      allow write: if isLinkedParent(studentUID);
+    }
+
+    match /rewards/{studentUID} {
+      allow read, write: if isStudent(studentUID) || isLinkedParent(studentUID);
+    }
+
+    match /expenses/{studentUID}/items/{expenseId} {
+      allow read: if isStudent(studentUID) || isLinkedParent(studentUID);
+      allow create, update, delete: if isStudent(studentUID);
+    }
+
+    match /deadlines/{studentUID}/items/{deadlineId} {
+      allow read: if isStudent(studentUID) || isLinkedParent(studentUID);
+      allow create, update, delete: if isStudent(studentUID);
+    }
+
+    match /approvals/{studentUID}/items/{approvalId} {
+      allow read: if isStudent(studentUID) || isLinkedParent(studentUID);
+      allow create: if isStudent(studentUID) || isLinkedParent(studentUID);
+      allow update: if isLinkedParent(studentUID);
+    }
+  }
+}
